@@ -8,7 +8,7 @@ updates:
   - package-ecosystem: uv
     directory: /
     cooldown:
-      default-days: 3
+      default-days: 7
     patterns:
       - '*'
     multi-ecosystem-group: weekly-dependencies
