@@ -57,7 +57,7 @@ jobs:
     - run: uv run --locked ruff format --check .
     - run: uv run --locked ruff check .
     - run: uv run --locked ty check
-    - run: uv run --locked pytest
+    - run: uv run --locked pytest -x
     needs:
     - ci_changes
     if: "${{ needs.ci_changes.outputs.run_validation == 'true' }}"
