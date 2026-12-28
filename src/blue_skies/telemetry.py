@@ -169,10 +169,13 @@ def initialize() -> None:
         ],
         transport=BoundedTransport,
         shutdown_timeout=2,
-        send_default_pii=False,
-        include_local_variables=False,
+        data_collection={
+            "user_info": False,
+            "stack_frame_variables": False,
+            "frame_context_lines": False,
+        },
         max_breadcrumbs=0,
         send_client_reports=False,
-        enable_tracing=False,
+        traces_sample_rate=None,
         before_send=_safe_event,
     )
