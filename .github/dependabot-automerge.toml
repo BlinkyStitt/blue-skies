@@ -1,0 +1,3 @@
+test_workflows = [".github/workflows/ci.yml"]
+required_test_checks = ["CI (ci.yml)"]
+successful_test_jobs = ["CI (ci.yml)", "Lint, types and tests"]
