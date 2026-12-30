@@ -94,9 +94,7 @@ def test_manifest_cannot_change_execution_or_bypass_the_lockfile():
     with pytest.raises(ValueError, match="frozen lockfile"):
         check_manifest("package.json", old, new, set())
     with pytest.raises(ValueError, match="more than dependencies"):
-        check_manifest(
-            "package.json", old, new.replace(': "test"', ': "true"'), {"pnpm-lock.yaml"}
-        )
+        check_manifest("package.json", old, new.replace(': "test"', ': "true"'), {"pnpm-lock.yaml"})
 
 
 def test_action_update_may_replace_only_the_pin():
@@ -140,9 +138,7 @@ def test_nested_action_age_and_advisory_are_required():
                     "draft": False,
                     "prerelease": False,
                     "tag_name": pin[1],
-                    "published_at": child_date
-                    if pin == child
-                    else "2026-12-20T00:00:00Z",
+                    "published_at": child_date if pin == child else "2026-12-20T00:00:00Z",
                 }
             )
 
@@ -163,6 +159,8 @@ def test_nested_action_age_and_advisory_are_required():
             actions=(root,),
             read=registry_for(old),
             action_files=lambda _repo, _sha: {
-                "action.yml": "runs: {using: composite, steps: [{uses: 'owner/nested@v2'}]}",
+                "action.yml": (
+                    "runs:\n  using: composite\n  steps:\n    - uses: owner/nested@v2\n"
+                ),
             },
         )

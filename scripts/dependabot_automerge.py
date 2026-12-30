@@ -66,9 +66,7 @@ def required_tests(repository: str, repo: dict, pr: dict, policy: dict) -> None:
     head = pr["head"]["sha"]
     runs = [
         run
-        for page in pages(
-            f"{prefix}/actions/runs?event=pull_request&head_sha={head}&per_page=100"
-        )
+        for page in pages(f"{prefix}/actions/runs?event=pull_request&head_sha={head}&per_page=100")
         for run in page["workflow_runs"]
         if run["head_sha"] == head
         and run["head_repository"]["id"] == repo["id"]
@@ -191,9 +189,7 @@ def scan(repository: str, base: str, head: str, files: list[dict], total: int) -
             actions.extend(action_changes(original, updated))
         else:
             check_manifest(path, original, updated, paths)
-    check_locks(
-        before, after, actions=tuple(actions), action_files=upstream_action_files
-    )
+    check_locks(before, after, actions=tuple(actions), action_files=upstream_action_files)
 
 
 def check(repository: str, repo: dict, number: int, policy: dict, apply: bool) -> None:
@@ -203,9 +199,7 @@ def check(repository: str, repo: dict, number: int, policy: dict, apply: bool) -
     base, head = identity(pr, repo)
     compare = api(f"{prefix}/compare/{base}...{head}?per_page=1")
     if compare["merge_base_commit"]["sha"] != base:
-        raise ValueError(
-            "Wait for Dependabot to rebase onto the current default branch"
-        )
+        raise ValueError("Wait for Dependabot to rebase onto the current default branch")
     required_tests(repository, repo, pr, policy)
     files = [row for page in pages(f"{endpoint}/files?per_page=100") for row in page]
     scan(repository, base, head, files, pr["changed_files"])
@@ -216,7 +210,7 @@ def check(repository: str, repo: dict, number: int, policy: dict, apply: bool) -
         raise ValueError("PR or default branch changed during the scan")
     required_tests(repository, repo, current, policy)
     print(
-        f"#{number} {head}: publication age, fresh OSV scan and required PR tests passed",
+        f"#{number} {head}: release age, fresh OSV and required tests passed",
         flush=True,
     )
     if not apply:
@@ -258,9 +252,9 @@ def main() -> int:
         or os.environ.get("GITHUB_REF_PROTECTED") != "true"
         or os.environ.get("GITHUB_EVENT_NAME")
         not in {"workflow_run", "schedule", "workflow_dispatch"}
-        or api(
-            f"repos/{args.repository}/branches/{quote(repo['default_branch'], safe='')}"
-        )["commit"]["sha"]
+        or api(f"repos/{args.repository}/branches/{quote(repo['default_branch'], safe='')}")[
+            "commit"
+        ]["sha"]
         != os.environ.get("GITHUB_SHA")
     ):
         raise ValueError("Merge requires the current protected default-branch workflow")
