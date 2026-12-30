@@ -16,6 +16,7 @@ blue-skies = "blue_skies.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8.4.1",
+    "ruamel-yaml==0.19.1",
     "ruff>=0.12.4",
     "ty>=0.0.1a16",
 ]
@@ -25,6 +26,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
