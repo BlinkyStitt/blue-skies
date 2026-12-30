@@ -53,9 +53,7 @@ class Advisory(NamedTuple):
 
 def action(name: str, tag: str, sha: str, read: Callable = fetch) -> Dependency:
     """Bind an immutable Actions pin to a published release, never a PR comment."""
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", name) or not re.fullmatch(
-        r"[0-9a-f]{40}", sha
-    ):
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", name) or not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Action must identify a repository and full SHA")
     if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
         raise ValueError("Action requires an exact release tag")
@@ -73,9 +71,7 @@ def action(name: str, tag: str, sha: str, read: Callable = fetch) -> Dependency:
         target = json.loads(read(f"{api}/git/tags/{target['sha']}"))["object"]
     if target["type"] != "commit" or target["sha"] != sha:
         raise ValueError("Action release does not match the pinned commit")
-    return Dependency(
-        "GitHub Actions", name, tag.removeprefix("v"), (release["published_at"], sha)
-    )
+    return Dependency("GitHub Actions", name, tag.removeprefix("v"), (release["published_at"], sha))
 
 
 def inventory(path: str, text: str) -> set[Dependency]:
@@ -181,21 +177,15 @@ def advisories(packages: set[Dependency], read: Callable = fetch) -> list[Adviso
         )
         for p in ordered
     ]
-    pairs.extend(
-        (p, {"commit": p.hashes[1]}) for p in ordered if p.ecosystem == "GitHub Actions"
-    )
+    pairs.extend((p, {"commit": p.hashes[1]}) for p in ordered if p.ecosystem == "GitHub Actions")
     queries = [query for _, query in pairs]
     for start in range(0, len(queries), 100):
         batch = queries[start : start + 100]
-        response = json.loads(
-            read("https://api.osv.dev/v1/querybatch", {"queries": batch})
-        )
+        response = json.loads(read("https://api.osv.dev/v1/querybatch", {"queries": batch}))
         results = response["results"]
         if len(results) != len(batch):
             raise ValueError("Incomplete advisory coverage")
-        for (package, _), result in zip(
-            pairs[start : start + 100], results, strict=True
-        ):
+        for (package, _), result in zip(pairs[start : start + 100], results, strict=True):
             if not isinstance(result, dict) or set(result) - {"vulns"}:
                 raise ValueError("Incomplete advisory response")
             for entry in result.get("vulns", []):
@@ -255,9 +245,7 @@ def inspect_actions(
                     "peerDependencies",
                 )
             ):
-                raise ValueError(
-                    "Action has package dependencies without a supported lock"
-                )
+                raise ValueError("Action has package dependencies without a supported lock")
         if {"yarn.lock", "bun.lock", "bun.lockb"} & contents.keys():
             raise ValueError("Action has an unsupported package lock")
     return packages
@@ -306,9 +294,7 @@ def action_changes(before: str, after: str) -> list[tuple[str, str, str]]:
     for old, new in zip(before.splitlines(), after.splitlines(), strict=True):
         if old == new:
             continue
-        pattern = (
-            r"(\s*(?:- )?uses:\s*([\w.-]+/[\w.-]+)@)[0-9a-f]{40}\s*#\s*v?\d+\.\d+\.\d+"
-        )
+        pattern = r"(\s*(?:- )?uses:\s*([\w.-]+/[\w.-]+)@)[0-9a-f]{40}\s*#\s*v?\d+\.\d+\.\d+"
         previous = re.fullmatch(pattern, old)
         current = re.fullmatch(pattern, new)
         if not previous or not current or previous[1] != current[1]:
