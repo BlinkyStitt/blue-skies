@@ -121,6 +121,25 @@ def source(repository: str, sha: str, path: str) -> str:
     return base64.b64decode(response["content"]).decode()
 
 
+def upstream_action_files(repository: str, sha: str) -> dict[str, str]:
+    listing = api(f"repos/{repository}/contents?ref={sha}")
+    if not isinstance(listing, list) or len(listing) >= 1000:
+        raise ValueError("GitHub did not return the complete Actions source directory")
+    relevant = LOCKS | {
+        "action.yml",
+        "action.yaml",
+        "package.json",
+        "yarn.lock",
+        "bun.lock",
+        "bun.lockb",
+    }
+    return {
+        item["name"]: source(repository, sha, item["name"])
+        for item in listing
+        if item["name"] in relevant
+    }
+
+
 def check_manifest(path: str, original: str, changed: str, paths: set[str]) -> None:
     """Only accept dependency metadata covered by a changed frozen lockfile."""
     name = PurePosixPath(path).name
@@ -172,7 +191,9 @@ def scan(repository: str, base: str, head: str, files: list[dict], total: int) -
             actions.extend(action_changes(original, updated))
         else:
             check_manifest(path, original, updated, paths)
-    check_locks(before, after, actions=tuple(actions))
+    check_locks(
+        before, after, actions=tuple(actions), action_files=upstream_action_files
+    )
 
 
 def check(repository: str, repo: dict, number: int, policy: dict, apply: bool) -> None:
@@ -200,36 +221,23 @@ def check(repository: str, repo: dict, number: int, policy: dict, apply: bool) -
     )
     if not apply:
         return
-    gh(
-        "pr",
-        "merge",
-        str(number),
-        "--repo",
-        repository,
-        "--auto",
-        "--merge",
-        "--match-head-commit",
-        head,
-    )
     result = json.loads(
         gh(
-            "pr",
-            "view",
-            str(number),
-            "--repo",
-            repository,
-            "--json",
-            "state,headRefOid,autoMergeRequest",
+            "api",
+            "--hostname",
+            "github.com",
+            "--method",
+            "PUT",
+            f"{endpoint}/merge",
+            "-f",
+            f"sha={head}",
+            "-f",
+            "merge_method=merge",
         )
     )
-    if result["state"] == "MERGED" and result["headRefOid"] == head:
-        print(f"#{number}: merged the verified head")
-    else:
-        if result["state"] == "OPEN" and result["autoMergeRequest"]:
-            gh("pr", "merge", str(number), "--repo", repository, "--disable-auto")
-        raise ValueError(
-            "GitHub did not merge immediately. Recheck before trying again."
-        )
+    if result["merged"] is not True:
+        raise ValueError("GitHub declined the exact-head merge")
+    print(f"#{number}: merged the verified head as {result['sha']}")
 
 
 def main() -> int:

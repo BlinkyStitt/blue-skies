@@ -12,6 +12,10 @@ from urllib.parse import quote
 
 from ruamel.yaml import YAML
 
+ACTION_PIN = re.compile(
+    r"\s*(?:- )?uses:\s*([\w.-]+/[\w.-]+)@([0-9a-f]{40})"
+    r"\s*#\s*(v?\d+\.\d+\.\d+)"
+)
 RELEASE_AGE = timedelta(hours=72)
 LOCKS = {"uv.lock", "Cargo.lock", "pnpm-lock.yaml", "package-lock.json"}
 
@@ -202,19 +206,79 @@ def advisories(packages: set[Dependency], read: Callable = fetch) -> list[Adviso
     return findings
 
 
+def inspect_actions(
+    pins: tuple[tuple[str, str, str], ...],
+    files: Callable,
+    read: Callable,
+) -> set[Dependency]:
+    """Inspect nested pin and registry metadata at the released commit."""
+    pending = list(pins)
+    seen = set()
+    packages = set()
+    while pending:
+        name, tag, commit = pin = pending.pop()
+        if pin in seen:
+            continue
+        if len(seen) >= 32:
+            raise ValueError("Actions dependency graph is too large")
+        seen.add(pin)
+        packages.add(action(name, tag, commit, read))
+        contents = files(name, commit)
+        definitions = set(contents) & {"action.yml", "action.yaml"}
+        if len(definitions) != 1:
+            raise ValueError("Cannot verify the exact Actions definition")
+        definition = contents[definitions.pop()]
+        parsed = YAML(typ="rt").load(definition)["runs"]
+        runtime = str(parsed["using"])
+        if runtime == "composite":
+            for step in parsed["steps"]:
+                if "uses" not in step:
+                    continue
+                line = definition.splitlines()[step.lc.key("uses")[0]]
+                match = ACTION_PIN.fullmatch(line)
+                if not match or step["uses"] != f"{match[1]}@{match[2]}":
+                    raise ValueError("Nested action lacks an immutable release pin")
+                pending.append((match[1], match[3], match[2]))
+        elif "package.json" not in contents or not re.fullmatch(r"node\d+", runtime):
+            raise ValueError("Cannot verify Actions dependencies for this runtime")
+        for path in LOCKS & contents.keys():
+            packages.update(inventory(path, contents[path]))
+        if "package.json" in contents and not (
+            {"package-lock.json", "pnpm-lock.yaml"} & contents.keys()
+        ):
+            manifest = json.loads(contents["package.json"])
+            if any(
+                manifest.get(field)
+                for field in (
+                    "dependencies",
+                    "optionalDependencies",
+                    "peerDependencies",
+                )
+            ):
+                raise ValueError(
+                    "Action has package dependencies without a supported lock"
+                )
+        if {"yarn.lock", "bun.lock", "bun.lockb"} & contents.keys():
+            raise ValueError("Action has an unsupported package lock")
+    return packages
+
+
 def check_locks(
     base: Mapping[str, str],
     head: Mapping[str, str],
     *,
     now: datetime | None = None,
     actions: tuple[tuple[str, str, str], ...] = (),
+    action_files: Callable | None = None,
     read: Callable = fetch,
 ) -> None:
     """Check new artifacts by publication time and scan the entire resulting graph."""
     if head.keys() != base.keys():
         raise ValueError("Missing or changed lockfile coverage")
     cutoff = (now or datetime.now(UTC)) - RELEASE_AGE
-    changed = {action(*pin, read=read) for pin in actions}
+    if actions and action_files is None:
+        raise ValueError("Missing Actions dependency inventory")
+    changed = inspect_actions(actions, action_files, read) if action_files else set()
     packages = changed.copy()
     for path, text in head.items():
         if Path(path).name not in LOCKS:

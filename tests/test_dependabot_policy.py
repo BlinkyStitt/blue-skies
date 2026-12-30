@@ -105,3 +105,64 @@ def test_action_update_may_replace_only_the_pin():
     assert action_changes(old, new) == [("owner/action", "v1.2.4", "b" * 40)]
     with pytest.raises(ValueError, match="Unexpected workflow change"):
         action_changes(old, new.replace("owner/action", "other/action"))
+
+
+def test_nested_action_age_and_advisory_are_required():
+    root = ("owner/action", "v1.2.3", "a" * 40)
+    child = ("owner/nested", "v2.0.0", "b" * 40)
+
+    def files(repository, sha):
+        assert (repository, sha) in {(root[0], root[2]), (child[0], child[2])}
+        if repository == child[0]:
+            return {
+                "action.yml": "runs: {using: node24, main: dist/index.js}",
+                "package.json": "{}",
+            }
+        return {
+            "action.yml": (
+                "runs:\n  using: composite\n  steps:\n"
+                f"    - uses: {child[0]}@{child[2]} # {child[1]}\n"
+            )
+        }
+
+    def registry_for(child_date, advisory=False):
+        def read(url, data=None):
+            if data:
+                assert data["queries"][-1] == {"commit": child[2]}
+                result = {"vulns": [{"id": "GHSA-nested"}]} if advisory else {}
+                return json.dumps({"results": [{}, {}, {}, result]})
+            pin = child if "/nested/" in url else root
+            if "/git/" in url:
+                return json.dumps({"object": {"type": "commit", "sha": pin[2]}})
+            return json.dumps(
+                {
+                    "immutable": True,
+                    "draft": False,
+                    "prerelease": False,
+                    "tag_name": pin[1],
+                    "published_at": child_date
+                    if pin == child
+                    else "2026-12-20T00:00:00Z",
+                }
+            )
+
+        return read
+
+    kwargs = {"now": NOW, "actions": (root,), "action_files": files}
+    old = "2026-12-26T00:00:00Z"
+    check_locks({}, {}, read=registry_for(old), **kwargs)
+    with pytest.raises(ValueError, match="too recent"):
+        check_locks({}, {}, read=registry_for("2026-12-26T00:00:01Z"), **kwargs)
+    with pytest.raises(ValueError, match="GHSA-nested"):
+        check_locks({}, {}, read=registry_for(old, advisory=True), **kwargs)
+    with pytest.raises(ValueError, match="Nested action lacks"):
+        check_locks(
+            {},
+            {},
+            now=NOW,
+            actions=(root,),
+            read=registry_for(old),
+            action_files=lambda _repo, _sha: {
+                "action.yml": "runs: {using: composite, steps: [{uses: 'owner/nested@v2'}]}",
+            },
+        )
